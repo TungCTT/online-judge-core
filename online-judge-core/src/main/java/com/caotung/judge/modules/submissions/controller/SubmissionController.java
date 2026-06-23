@@ -2,10 +2,13 @@ package com.caotung.judge.modules.submissions.controller;
 
 import com.caotung.judge.modules.submissions.dto.SubmissionRequest;
 import com.caotung.judge.modules.submissions.entity.Submission;
-import com.caotung.judge.modules.submissions.repository.SubmissionRepository;
 import com.caotung.judge.modules.submissions.service.SubmissionService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
@@ -13,15 +16,20 @@ import java.util.List;
 @RequestMapping("/api/submissions")
 @RequiredArgsConstructor
 public class SubmissionController {
-    private final SubmissionRepository submissionRepository;
     private final SubmissionService submissionService;
 
     @PostMapping
     public Submission submit(@RequestBody SubmissionRequest request) {
-        return submissionService.submitCode(request);
+        return submissionService.submitPractice(request);
     }
+
+    @PostMapping("/practice")
+    public Submission submitPractice(@RequestBody SubmissionRequest request) {
+        return submissionService.submitPractice(request);
+    }
+
     @GetMapping
     public List<Submission> getSubmissions() {
-        return submissionRepository.findAll();
+        return submissionService.getCurrentUserSubmissions();
     }
 }

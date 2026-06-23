@@ -30,9 +30,6 @@ public class SecurityConfig {
 
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
 
-    /**
-     * Cấu hình CORS cho phép frontend (Next.js) gọi API từ port 3000
-     */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
@@ -59,6 +56,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.PUT, "/api/problems/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/problems/**").hasRole("ADMIN")
 
+                        .requestMatchers(HttpMethod.POST, "/api/contests").hasRole("ADMIN")
                         .requestMatchers("/api/submissions/**").authenticated()
 
                         .anyRequest().authenticated()

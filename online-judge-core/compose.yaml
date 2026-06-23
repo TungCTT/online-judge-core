@@ -1,4 +1,34 @@
 services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: judge_backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_NAME: ${DB_NAME:-judge_db}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-changeme}
+      JWT_SECRET: ${JWT_SECRET:-your-default-secret-key-change-this-must-be-at-least-32-bytes}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@test.com}
+      TEST_USERNAME: ${TEST_USERNAME:-student1}
+      TEST_PASSWORD: ${TEST_PASSWORD:-123456}
+      TEST_EMAIL: ${TEST_EMAIL:-student1@test.com}
+      DOCKER_HOST: ${DOCKER_HOST:-tcp://host.docker.internal:2375}
+      JUDGE_WORK_DIR: /judge-work
+      JUDGE_DOCKER_BIND_DIR: ${JUDGE_TEMP_DIR:-D:/temp_judge}
+    volumes:
+      - ${JUDGE_TEMP_DIR:-D:/temp_judge}:/judge-work
+
   postgres:
     image: postgres:16-alpine
     container_name: judge_postgres

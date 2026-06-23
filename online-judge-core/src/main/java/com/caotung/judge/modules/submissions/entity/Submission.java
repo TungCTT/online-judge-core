@@ -2,7 +2,6 @@ package com.caotung.judge.modules.submissions.entity;
 
 import com.caotung.judge.common.entity.BaseEntity;
 import com.caotung.judge.modules.contest.entity.Contest;
-import com.caotung.judge.modules.contest.entity.Contestant;
 import com.caotung.judge.modules.problems.entity.Problem;
 import com.caotung.judge.modules.submissions.dto.SubmissionDetailDTO;
 import com.caotung.judge.modules.user.entity.User;
@@ -13,7 +12,6 @@ import org.hibernate.type.SqlTypes;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 @Entity
 @Table(name = "submissions")
@@ -26,8 +24,9 @@ public class Submission extends BaseEntity {
     @JoinColumn(name = "problem_id")
     private Problem problem;
 
-    @Column(name = "contest_id", nullable = true)
-    private String contestId;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "contest_id")
+    private Contest contest;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_id", nullable = false)
@@ -40,6 +39,10 @@ public class Submission extends BaseEntity {
     @Column(nullable = false)
     private Language language;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "submission_type")
+    @Builder.Default
+    private SubmissionType type = SubmissionType.PRACTICE;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
@@ -61,6 +64,11 @@ public class Submission extends BaseEntity {
 
     public enum Language {
         JAVA, CPP, PYTHON, GO, JS
+    }
+
+    public enum SubmissionType {
+        PRACTICE,
+        CONTEST
     }
 
     public enum SubmissionStatus {

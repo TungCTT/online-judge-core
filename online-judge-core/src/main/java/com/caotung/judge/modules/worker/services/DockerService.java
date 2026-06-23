@@ -12,28 +12,33 @@ import com.github.dockerjava.core.DefaultDockerClientConfig;
 import com.github.dockerjava.core.DockerClientImpl;
 import com.github.dockerjava.httpclient5.ApacheDockerHttpClient;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.util.FileSystemUtils;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
-import java.util.Comparator;
 import java.util.UUID;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 @Service
 @Slf4j
 public class DockerService {
+    @Value("${docker.host}")
+    private String dockerHost;
+
+    @Value("${judge.work-dir}")
+    private String judgeWorkDir;
+
+    @Value("${judge.docker-bind-dir}")
+    private String judgeDockerBindDir;
+
     private DockerClient getDockerClient() {
         DefaultDockerClientConfig config = DefaultDockerClientConfig.createDefaultConfigBuilder()
-                .withDockerHost("tcp://localhost:2375")
+                .withDockerHost(dockerHost)
                 .build();
         ApacheDockerHttpClient httpClient = new ApacheDockerHttpClient.Builder()
                 .dockerHost(config.getDockerHost())
@@ -41,26 +46,28 @@ public class DockerService {
                 .build();
         return DockerClientImpl.getInstance(config, httpClient);
     }
+
     public RunResultDTO runCode(String sourceCode, String inputData) {
         String submissionId = UUID.randomUUID().toString();
-        String hostPath = "D:/temp_judge/" + submissionId;
-        createTempFile(hostPath, "Main.java", sourceCode);
-        createTempFile(hostPath, "input.txt", inputData);
+        Path workPath = Paths.get(judgeWorkDir, submissionId);
+        String dockerBindPath = Paths.get(judgeDockerBindDir, submissionId).toString().replace("\\", "/");
+
+        createTempFile(workPath, "Main.java", sourceCode);
+        createTempFile(workPath, "input.txt", inputData);
 
         DockerClient docker = getDockerClient();
         String containerId = null;
-        final int TIMEOUT = 5;
+        final int timeoutSeconds = 5;
 
         try {
             Volume containerVolume = new Volume("/app");
-            Bind bind = new Bind(hostPath, containerVolume);
+            Bind bind = new Bind(dockerBindPath, containerVolume);
             HostConfig hostConfig = HostConfig.newHostConfig()
                     .withBinds(bind)
                     .withMemory(512 * 1024 * 1024L)
                     .withCpuCount(1L)
                     .withNetworkMode("none");
 
-            // Gom lệnh biên dịch và chạy
             String command = "javac Main.java && java Main < input.txt";
 
             CreateContainerResponse containerResponse = docker.createContainerCmd("eclipse-temurin:17-jdk-alpine")
@@ -76,41 +83,39 @@ public class DockerService {
             StringBuilder outputBuffer = new StringBuilder();
             StringBuilder errorBuffer = new StringBuilder();
 
-            long starttime = System.currentTimeMillis();
-            //Khởi động container
+            long startTime = System.currentTimeMillis();
             docker.startContainerCmd(containerId).exec();
 
             boolean completedInsideTimeout = docker.logContainerCmd(containerId)
                     .withStdOut(true)
                     .withStdErr(true)
                     .withFollowStream(true)
-                    .exec(new ResultCallback.Adapter<Frame>(){
+                    .exec(new ResultCallback.Adapter<Frame>() {
                         @Override
-                        public void onNext(Frame item){
+                        public void onNext(Frame item) {
                             String payload = new String(item.getPayload(), StandardCharsets.UTF_8);
-                            switch (item.getStreamType()){
+                            switch (item.getStreamType()) {
                                 case STDOUT -> outputBuffer.append(payload);
                                 case STDERR -> errorBuffer.append(payload);
-                                default -> {}
+                                default -> {
+                                }
                             }
                         }
-                    }).awaitCompletion(TIMEOUT, TimeUnit.SECONDS);
+                    }).awaitCompletion(timeoutSeconds, TimeUnit.SECONDS);
 
-            long endtime = System.currentTimeMillis();
-            long executionTime = endtime - starttime;
+            long endTime = System.currentTimeMillis();
+            long executionTime = endTime - startTime;
 
-            //Xử lý kết quả sau thời gian chờ
             if (!completedInsideTimeout) {
                 errorBuffer.setLength(0);
                 errorBuffer.append("TLE");
 
-                //kill container đang chạy quá giờ
                 try {
                     docker.killContainerCmd(containerId).exec();
                 } catch (Exception e) {
-                    log.debug("Container đã dừng trước");
+                    log.debug("Container already stopped");
                 }
-                executionTime = Math.min(TIMEOUT * 1000L, executionTime);
+                executionTime = Math.min(timeoutSeconds * 1000L, executionTime);
             }
 
             return RunResultDTO.builder()
@@ -120,9 +125,9 @@ public class DockerService {
                     .build();
 
         } catch (Exception e) {
-            log.error("Lỗi Docker khi chấm bài: ", e);
+            log.error("Docker judge error: ", e);
             return RunResultDTO.builder()
-                    .stdErr("Hệ thống chấm bài gặp lỗi: " + e.getMessage())
+                    .stdErr("Judge system error: " + e.getMessage())
                     .timeMs(0)
                     .memoryBytes(0)
                     .stdOut("")
@@ -135,25 +140,24 @@ public class DockerService {
                 }
             }
             try {
-                Path tempDir = Paths.get("D:/temp_judge/" + submissionId);
-                // Hàm Spring tự động duyệt đệ quy từ trong ra ngoài để xóa
-                boolean success = FileSystemUtils.deleteRecursively(tempDir);
-
+                boolean success = FileSystemUtils.deleteRecursively(workPath);
                 if (!success) {
-                    log.warn("Folder tạm {} không được xóa hoàn toàn (có thể do kẹt file/quyền)", tempDir);
+                    log.warn("Temp folder {} was not fully deleted", workPath);
                 }
             } catch (IOException e) {
-                log.error("Lỗi nghiêm trọng khi xóa folder tạm: {}", e.getMessage());
+                log.error("Could not delete temp folder: {}", e.getMessage());
             }
         }
     }
-        private void createTempFile (String folderPath, String fileName, String content){
-            try {
-                Path path = Paths.get(folderPath);
-                if (!Files.exists(path)) Files.createDirectories(path);
-                Files.writeString(path.resolve(fileName), content, StandardCharsets.UTF_8);
-            } catch (IOException e) {
-                throw new RuntimeException("Ko ghi dc file:" + e.getMessage());
+
+    private void createTempFile(Path folderPath, String fileName, String content) {
+        try {
+            if (!Files.exists(folderPath)) {
+                Files.createDirectories(folderPath);
             }
+            Files.writeString(folderPath.resolve(fileName), content, StandardCharsets.UTF_8);
+        } catch (IOException e) {
+            throw new RuntimeException("Could not write temp file: " + e.getMessage());
         }
     }
+}

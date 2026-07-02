@@ -26,6 +26,9 @@ services:
       DOCKER_HOST: ${DOCKER_HOST:-tcp://host.docker.internal:2375}
       JUDGE_WORK_DIR: /judge-work
       JUDGE_DOCKER_BIND_DIR: ${JUDGE_TEMP_DIR:-D:/temp_judge}
+      JUDGE_IMAGE: ${JUDGE_IMAGE:-eclipse-temurin:17-jdk-alpine}
+      JUDGE_COMPILE_TIMEOUT_MS: ${JUDGE_COMPILE_TIMEOUT_MS:-15000}
+      JUDGE_OUTPUT_LIMIT_BYTES: ${JUDGE_OUTPUT_LIMIT_BYTES:-1048576}
     volumes:
       - ${JUDGE_TEMP_DIR:-D:/temp_judge}:/judge-work
 

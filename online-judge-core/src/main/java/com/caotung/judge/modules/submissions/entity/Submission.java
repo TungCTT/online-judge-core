@@ -78,6 +78,7 @@ public class Submission extends BaseEntity {
         WRONG_ANSWER,
         TIME_LIMIT_EXCEEDED,
         MEMORY_LIMIT_EXCEEDED,
+        RUNTIME_ERROR,
         COMPILE_ERROR,
         SYSTEM_ERROR
     }

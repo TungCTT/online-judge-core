@@ -1,13 +1,15 @@
 package com.caotung.judge.modules.contest.controller;
 
+import com.caotung.judge.modules.contest.dto.ContestJoinRequest;
+import com.caotung.judge.modules.contest.dto.ContestJoinResponse;
 import com.caotung.judge.modules.contest.dto.ContestResponse;
 import com.caotung.judge.modules.contest.dto.CreateContestRequest;
+import com.caotung.judge.modules.contest.entity.Contestant;
 import com.caotung.judge.modules.contest.service.ContestService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
 
 @RestController
 @RequestMapping("/api/contests")
@@ -18,5 +20,15 @@ public class ContestController {
     @PostMapping
     public ContestResponse createContest(@RequestBody CreateContestRequest request) {
         return contestService.createContest(request);
+    }
+
+    @PostMapping("/join")
+    public ContestJoinResponse joinContest(@RequestBody ContestJoinRequest request) {
+        return contestService.joinContest(request);
+    }
+
+    @GetMapping("/{contestCode}")
+    public ArrayList<Contestant> getContestantsByContestCode(@PathVariable("contestCode") String contestCode) {
+        return contestService.getContestantsByContestCode(contestCode);
     }
 }

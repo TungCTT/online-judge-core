@@ -1,14 +1,25 @@
 package com.caotung.judge.modules.contest.service;
 
+import com.caotung.judge.common.helper.RoomCodeGenerator;
+import com.caotung.judge.modules.contest.dto.ContestJoinRequest;
+import com.caotung.judge.modules.contest.dto.ContestJoinResponse;
 import com.caotung.judge.modules.contest.dto.ContestResponse;
 import com.caotung.judge.modules.contest.dto.CreateContestRequest;
 import com.caotung.judge.modules.contest.entity.Contest;
 import com.caotung.judge.modules.contest.entity.ContestProblem;
+import com.caotung.judge.modules.contest.entity.Contestant;
 import com.caotung.judge.modules.contest.repository.ContestRepository;
+import com.caotung.judge.modules.contest.repository.ContestantRepository;
 import com.caotung.judge.modules.problems.entity.Problem;
 import com.caotung.judge.modules.problems.repository.ProblemRepository;
+import com.caotung.judge.modules.user.entity.User;
+import com.caotung.judge.modules.user.repository.UserRepository;
+import com.caotung.judge.modules.user.service.CustomUserDetailsService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
@@ -16,7 +27,6 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +37,9 @@ import java.util.UUID;
 public class ContestService {
     private final ContestRepository contestRepository;
     private final ProblemRepository problemRepository;
-
+    private final ContestantRepository contestantRepository;
+    private final UserRepository userRepository;
+    private final CustomUserDetailsService customUserDetailsService;
     @Transactional
     public ContestResponse createContest(CreateContestRequest request) {
         List<CreateContestRequest.ContestProblemRequest> problemRequests = normalizeProblemRequests(request);
@@ -35,9 +47,12 @@ public class ContestService {
 
         Contest contest = Contest.builder()
                 .name(request.getName())
+                .contestCode(new RoomCodeGenerator().generate())
+                .participants(request.getParticipants())
                 .description(request.getDescription())
-                .startTime(parseDate(request.getStartTime(), "startTime"))
-                .endTime(parseDate(request.getEndTime(), "endTime"))
+                .isPublic(request.isPublic())
+                .startTime(parseInstant(request.getStartTime(), "startTime"))
+                .endTime(parseInstant(request.getEndTime(), "endTime"))
                 .duration(request.getDuration())
                 .build();
 
@@ -56,6 +71,38 @@ public class ContestService {
 
         contest.setContestProblems(contestProblems);
         return ContestResponse.from(contestRepository.save(contest));
+    }
+    @Transactional
+    public ContestJoinResponse joinContest(ContestJoinRequest request) {
+        int updated = contestRepository.tryReserveSlot(request.getContestCode());
+        if (updated == 0) {
+            throw new RuntimeException("Contest is full or does not exist");
+        }
+        Contestant contestant = Contestant.builder()
+                .contest(contestRepository.findByContestCode(request.getContestCode()))
+                .user(userRepository.findById(request.getUserId()).orElseThrow())
+                .position(contestantRepository.countByContest(contestRepository.findByContestCode(request.getContestCode())) + 1)
+                .build();
+        contestantRepository.save(contestant);
+        return ContestJoinResponse.from(contestant);
+    }
+
+    public ArrayList<Contestant> getContestantsByContestCode(String contestCode) {
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        UserDetails userDetails = (UserDetails) auth.getPrincipal();
+        if(userDetails == null) {
+            throw new RuntimeException("User is not authenticated");
+        }
+        User user = userRepository.findByUsername(userDetails.getUsername()).orElseThrow(() -> new RuntimeException("User not found"));
+        Contest contest = contestRepository.findByContestCode(contestCode);
+        if (contest == null) {
+            throw new RuntimeException("Contest not found");
+        }
+        if (!contest.isPublic() && !contestantRepository.existsByContestAndUser(contest, user) ) {
+            throw new RuntimeException("Contest is private");
+        }
+        return contestantRepository.findByContest(contest);
+
     }
 
     private List<CreateContestRequest.ContestProblemRequest> normalizeProblemRequests(CreateContestRequest request) {
@@ -100,19 +147,19 @@ public class ContestService {
         return problemsById;
     }
 
-    private Date parseDate(String value, String fieldName) {
+    private Instant parseInstant(String value, String fieldName) {
         if (value == null || value.isBlank()) {
             return null;
         }
 
         try {
-            return Date.from(Instant.parse(value));
+            return Instant.parse(value);
         } catch (DateTimeParseException ignored) {
         }
 
         try {
             LocalDateTime localDateTime = LocalDateTime.parse(value);
-            return Date.from(localDateTime.atZone(ZoneId.systemDefault()).toInstant());
+            return localDateTime.atZone(ZoneId.systemDefault()).toInstant();
         } catch (DateTimeParseException e) {
             throw new RuntimeException("Invalid " + fieldName + " format");
         }

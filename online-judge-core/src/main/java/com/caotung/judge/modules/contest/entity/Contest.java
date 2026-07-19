@@ -6,8 +6,8 @@ import com.caotung.judge.common.enums.ContestStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Date;
 import java.util.List;
 
 @Entity
@@ -19,14 +19,17 @@ import java.util.List;
 public class Contest extends BaseEntity {
     private String name;
     private String description;
-    private Date startTime;
-    private Date endTime;
+    private Instant startTime;
+    private Instant endTime;
     private Integer duration;
-
+    private String contestCode;
+    private Integer participants;
+    @Builder.Default
+    private Integer currentCount = 0;
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private ContestStatus status = ContestStatus.INACTIVE;
-
+    private boolean isPublic;
     @OneToMany(mappedBy = "contest", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<ContestProblem> contestProblems = new ArrayList<>();

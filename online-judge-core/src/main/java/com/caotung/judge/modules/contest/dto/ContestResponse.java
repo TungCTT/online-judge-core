@@ -6,7 +6,7 @@ import com.caotung.judge.modules.contest.entity.ContestProblem;
 import lombok.Builder;
 import lombok.Data;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -16,8 +16,8 @@ public class ContestResponse {
     private UUID id;
     private String name;
     private String description;
-    private Date startTime;
-    private Date endTime;
+    private Instant startTime;
+    private Instant endTime;
     private Integer duration;
     private ContestStatus status;
     private List<ContestProblemResponse> problems;

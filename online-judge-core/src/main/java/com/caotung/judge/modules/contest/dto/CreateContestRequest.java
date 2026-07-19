@@ -10,6 +10,8 @@ import java.util.UUID;
 @Setter
 public class CreateContestRequest {
     private String name;
+    private Integer participants;
+    private boolean isPublic;
     private String description;
     private String startTime;
     private String endTime;

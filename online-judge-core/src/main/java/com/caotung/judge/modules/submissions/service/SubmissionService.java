@@ -16,7 +16,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import java.util.Date;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -119,12 +119,12 @@ public class SubmissionService {
             throw new RuntimeException("Contest is not active");
         }
 
-        Date now = new Date();
-        if (contest.getStartTime() != null && now.before(contest.getStartTime())) {
+        Instant now = Instant.now();
+        if (contest.getStartTime() != null && now.isBefore(contest.getStartTime())) {
             throw new RuntimeException("Contest has not started");
         }
 
-        if (contest.getEndTime() != null && now.after(contest.getEndTime())) {
+        if (contest.getEndTime() != null && !now.isBefore(contest.getEndTime())) {
             throw new RuntimeException("Contest has ended");
         }
 

@@ -10,6 +10,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
+import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/contests")
@@ -25,6 +26,16 @@ public class ContestController {
     @PostMapping("/join")
     public ContestJoinResponse joinContest(@RequestBody ContestJoinRequest request) {
         return contestService.joinContest(request);
+    }
+
+    @PostMapping("/{contestId}/start-now")
+    public ContestResponse startContestNow(@PathVariable UUID contestId) {
+        return contestService.startContestNow(contestId);
+    }
+
+    @PostMapping("/{contestId}/end-now")
+    public ContestResponse endContestNow(@PathVariable UUID contestId) {
+        return contestService.endContestNow(contestId);
     }
 
     @GetMapping("/{contestCode}")

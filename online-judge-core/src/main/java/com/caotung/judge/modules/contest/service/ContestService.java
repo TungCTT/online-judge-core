@@ -1,5 +1,6 @@
 package com.caotung.judge.modules.contest.service;
 
+import com.caotung.judge.common.enums.ContestStatus;
 import com.caotung.judge.common.helper.RoomCodeGenerator;
 import com.caotung.judge.modules.contest.dto.ContestJoinRequest;
 import com.caotung.judge.modules.contest.dto.ContestJoinResponse;
@@ -39,9 +40,9 @@ public class ContestService {
     private final ProblemRepository problemRepository;
     private final ContestantRepository contestantRepository;
     private final UserRepository userRepository;
-    private final CustomUserDetailsService customUserDetailsService;
     @Transactional
     public ContestResponse createContest(CreateContestRequest request) {
+        User creator = getCurrentUser();
         List<CreateContestRequest.ContestProblemRequest> problemRequests = normalizeProblemRequests(request);
         Map<UUID, Problem> problemsById = loadProblems(problemRequests);
 
@@ -54,6 +55,7 @@ public class ContestService {
                 .startTime(parseInstant(request.getStartTime(), "startTime"))
                 .endTime(parseInstant(request.getEndTime(), "endTime"))
                 .duration(request.getDuration())
+                .creator(creator)
                 .build();
 
         List<ContestProblem> contestProblems = new ArrayList<>();
@@ -72,6 +74,49 @@ public class ContestService {
         contest.setContestProblems(contestProblems);
         return ContestResponse.from(contestRepository.save(contest));
     }
+
+    @Transactional
+    public ContestResponse startContestNow(UUID contestId) {
+        User currentUser = getCurrentUser();
+        Contest contest = contestRepository.findById(contestId)
+                .orElseThrow(() -> new RuntimeException("Contest not found: " + contestId));
+
+        validateContestOwner(contest, currentUser, "start");
+        if (contest.getStatus() == ContestStatus.COMPLETED) {
+            throw new RuntimeException("Completed contest cannot be started");
+        }
+
+        if (contest.getStatus() == ContestStatus.ACTIVE) {
+            throw new RuntimeException("Contest is already active");
+        }
+
+        Instant now = Instant.now();
+        if (contest.getEndTime() != null && !now.isBefore(contest.getEndTime())) {
+            throw new RuntimeException("Contest has already ended");
+        }
+
+        contest.setStartTime(now);
+        contest.setStatus(ContestStatus.ACTIVE);
+        return ContestResponse.from(contestRepository.save(contest));
+    }
+
+    @Transactional
+    public ContestResponse endContestNow(UUID contestId) {
+        User currentUser = getCurrentUser();
+        Contest contest = contestRepository.findById(contestId)
+                .orElseThrow(() -> new RuntimeException("Contest not found: " + contestId));
+
+        validateContestOwner(contest, currentUser, "end");
+        if (contest.getStatus() == ContestStatus.COMPLETED) {
+            throw new RuntimeException("Contest is already completed");
+        }
+
+        Instant now = Instant.now();
+        contest.setEndTime(now);
+        contest.setStatus(ContestStatus.COMPLETED);
+        return ContestResponse.from(contestRepository.save(contest));
+    }
+
     @Transactional
     public ContestJoinResponse joinContest(ContestJoinRequest request) {
         int updated = contestRepository.tryReserveSlot(request.getContestCode());
@@ -103,6 +148,21 @@ public class ContestService {
         }
         return contestantRepository.findByContest(contest);
 
+    }
+
+    private User getCurrentUser() {
+        String username = SecurityContextHolder.getContext().getAuthentication().getName();
+        return userRepository.findByUsername(username)
+                .orElseThrow(() -> new RuntimeException("User not found: " + username));
+    }
+
+    private void validateContestOwner(Contest contest, User currentUser, String action) {
+        User creator = contest.getCreator();
+        boolean isCreator = creator != null && creator.getId().equals(currentUser.getId());
+        boolean isAdmin = currentUser.getRole() == User.Role.ADMIN;
+        if (!isCreator && !isAdmin) {
+            throw new RuntimeException("Only the contest creator can " + action + " this contest");
+        }
     }
 
     private List<CreateContestRequest.ContestProblemRequest> normalizeProblemRequests(CreateContestRequest request) {

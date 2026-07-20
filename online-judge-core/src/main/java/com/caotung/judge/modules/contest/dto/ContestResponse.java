@@ -20,6 +20,7 @@ public class ContestResponse {
     private Instant endTime;
     private Integer duration;
     private ContestStatus status;
+    private UUID creatorId;
     private List<ContestProblemResponse> problems;
 
     public static ContestResponse from(Contest contest) {
@@ -31,6 +32,7 @@ public class ContestResponse {
                 .endTime(contest.getEndTime())
                 .duration(contest.getDuration())
                 .status(contest.getStatus())
+                .creatorId(contest.getCreator() != null ? contest.getCreator().getId() : null)
                 .problems(contest.getContestProblems().stream()
                         .map(ContestProblemResponse::from)
                         .toList())

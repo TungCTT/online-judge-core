@@ -3,6 +3,7 @@ package com.caotung.judge.modules.contest.entity;
 
 import com.caotung.judge.common.entity.BaseEntity;
 import com.caotung.judge.common.enums.ContestStatus;
+import com.caotung.judge.modules.user.entity.User;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -26,6 +27,9 @@ public class Contest extends BaseEntity {
     private Integer participants;
     @Builder.Default
     private Integer currentCount = 0;
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "creator_id")
+    private User creator;
     @Enumerated(EnumType.STRING)
     @Builder.Default
     private ContestStatus status = ContestStatus.INACTIVE;

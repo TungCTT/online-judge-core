@@ -2,6 +2,7 @@ package com.caotung.judge.modules.contest;
 
 import com.caotung.judge.common.enums.ContestStatus;
 import com.caotung.judge.modules.contest.dto.ContestJoinRequest;
+import com.caotung.judge.modules.contest.dto.ContestJoinResponse;
 import com.caotung.judge.modules.contest.dto.ContestResponse;
 import com.caotung.judge.modules.contest.dto.CreateContestRequest;
 import com.caotung.judge.modules.contest.entity.Contest;
@@ -10,6 +11,7 @@ import com.caotung.judge.modules.contest.entity.Contestant;
 import com.caotung.judge.modules.contest.repository.ContestRepository;
 import com.caotung.judge.modules.contest.repository.ContestantRepository;
 import com.caotung.judge.modules.contest.service.ContestService;
+import com.caotung.judge.modules.contest.service.LeaderboardService;
 import com.caotung.judge.modules.problems.entity.Problem;
 import com.caotung.judge.modules.problems.repository.ProblemRepository;
 import com.caotung.judge.modules.submissions.dto.SubmissionRequest;
@@ -59,6 +61,9 @@ class ContestFlowTest {
     @Mock
     private JudgeService judgeService;
 
+    @Mock
+    private LeaderboardService leaderboardService;
+
     private ContestService contestService;
     private SubmissionService submissionService;
 
@@ -80,7 +85,8 @@ class ContestFlowTest {
                 judgeService,
                 problemRepository,
                 contestRepository,
-                contestantRepository
+                contestantRepository,
+                leaderboardService
         );
 
         creator = user("creator", User.Role.MEMBER);
@@ -119,21 +125,22 @@ class ContestFlowTest {
         Contest contest = contestCaptor.getValue();
 
         assertThat(createdContestResponse.getStatus()).isEqualTo(ContestStatus.INACTIVE);
+        assertThat(createdContestResponse.getContestCode()).isEqualTo(contest.getContestCode());
         assertThat(contest.getStatus()).isEqualTo(ContestStatus.INACTIVE);
         assertThat(contest.getCreator()).isEqualTo(creator);
         assertThat(contest.getContestProblems()).hasSize(1);
 
+        authenticateAs(contestantUser);
+        when(userRepository.findByUsername(contestantUser.getUsername())).thenReturn(Optional.of(contestantUser));
         when(contestRepository.tryReserveSlot(contest.getContestCode())).thenReturn(1);
         when(contestRepository.findByContestCode(contest.getContestCode())).thenReturn(contest);
-        when(userRepository.findById(contestantUser.getId())).thenReturn(Optional.of(contestantUser));
         when(contestantRepository.countByContest(contest)).thenReturn(0);
         when(contestantRepository.save(any(Contestant.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         ContestJoinRequest joinRequest = new ContestJoinRequest();
         joinRequest.setContestCode(contest.getContestCode());
-        joinRequest.setUserId(contestantUser.getId());
 
-        contestService.joinContest(joinRequest);
+        ContestJoinResponse joinResponse = contestService.joinContest(joinRequest);
 
         ArgumentCaptor<Contestant> contestantCaptor = ArgumentCaptor.forClass(Contestant.class);
         verify(contestantRepository).save(contestantCaptor.capture());
@@ -141,6 +148,7 @@ class ContestFlowTest {
         assertThat(contestant.getContest()).isEqualTo(contest);
         assertThat(contestant.getUser()).isEqualTo(contestantUser);
         assertThat(contestant.getPosition()).isEqualTo(1);
+        assertThat(joinResponse.getContestId()).isEqualTo(contest.getId());
 
         authenticateAs(creator);
         when(contestRepository.findById(contest.getId())).thenReturn(Optional.of(contest));

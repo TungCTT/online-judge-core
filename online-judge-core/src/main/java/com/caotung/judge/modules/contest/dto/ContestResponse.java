@@ -16,10 +16,14 @@ public class ContestResponse {
     private UUID id;
     private String name;
     private String description;
+    private String contestCode;
     private Instant startTime;
     private Instant endTime;
     private Integer duration;
     private ContestStatus status;
+    private Integer participants;
+    private Integer currentCount;
+    private boolean isPublic;
     private UUID creatorId;
     private List<ContestProblemResponse> problems;
 
@@ -28,10 +32,14 @@ public class ContestResponse {
                 .id(contest.getId())
                 .name(contest.getName())
                 .description(contest.getDescription())
+                .contestCode(contest.getContestCode())
                 .startTime(contest.getStartTime())
                 .endTime(contest.getEndTime())
                 .duration(contest.getDuration())
                 .status(contest.getStatus())
+                .participants(contest.getParticipants())
+                .currentCount(contest.getCurrentCount())
+                .isPublic(contest.isPublic())
                 .creatorId(contest.getCreator() != null ? contest.getCreator().getId() : null)
                 .problems(contest.getContestProblems().stream()
                         .map(ContestProblemResponse::from)

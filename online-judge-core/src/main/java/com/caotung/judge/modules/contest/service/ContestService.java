@@ -15,7 +15,6 @@ import com.caotung.judge.modules.problems.entity.Problem;
 import com.caotung.judge.modules.problems.repository.ProblemRepository;
 import com.caotung.judge.modules.user.entity.User;
 import com.caotung.judge.modules.user.repository.UserRepository;
-import com.caotung.judge.modules.user.service.CustomUserDetailsService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
@@ -40,6 +39,35 @@ public class ContestService {
     private final ProblemRepository problemRepository;
     private final ContestantRepository contestantRepository;
     private final UserRepository userRepository;
+
+    @Transactional
+    public List<ContestResponse> getContests() {
+        User currentUser = getCurrentUser();
+        return contestRepository.findAll().stream()
+                .filter(contest -> canViewContest(contest, currentUser))
+                .map(ContestResponse::from)
+                .toList();
+    }
+
+    @Transactional
+    public ContestResponse getContest(UUID contestId) {
+        User currentUser = getCurrentUser();
+        Contest contest = contestRepository.findByIdWithProblems(contestId)
+                .orElseThrow(() -> new RuntimeException("Contest not found: " + contestId));
+
+        validateCanViewContest(contest, currentUser);
+        return ContestResponse.from(contest);
+    }
+
+    @Transactional
+    public ContestResponse getContestByCode(String contestCode) {
+//        User currentUser = getCurrentUser();
+        Contest contest = getContestByCodeOrThrow(contestCode);
+
+//        validateCanViewContest(contest, currentUser);
+        return ContestResponse.from(contest);
+    }
+
     @Transactional
     public ContestResponse createContest(CreateContestRequest request) {
         User creator = getCurrentUser();
@@ -119,20 +147,29 @@ public class ContestService {
 
     @Transactional
     public ContestJoinResponse joinContest(ContestJoinRequest request) {
+        User currentUser = getCurrentUser();
+        Contest contest = getContestByCodeOrThrow(request.getContestCode());
+
+        if (contestantRepository.existsByContestAndUser(contest, currentUser)) {
+            throw new RuntimeException("User has already joined this contest");
+        }
+
         int updated = contestRepository.tryReserveSlot(request.getContestCode());
         if (updated == 0) {
             throw new RuntimeException("Contest is full or does not exist");
         }
+
+        Contest reservedContest = getContestByCodeOrThrow(request.getContestCode());
         Contestant contestant = Contestant.builder()
-                .contest(contestRepository.findByContestCode(request.getContestCode()))
-                .user(userRepository.findById(request.getUserId()).orElseThrow())
-                .position(contestantRepository.countByContest(contestRepository.findByContestCode(request.getContestCode())) + 1)
+                .contest(reservedContest)
+                .user(currentUser)
+                .position(contestantRepository.countByContest(reservedContest) + 1)
                 .build();
         contestantRepository.save(contestant);
         return ContestJoinResponse.from(contestant);
     }
 
-    public ArrayList<Contestant> getContestantsByContestCode(String contestCode) {
+    public List<Contestant> getContestantsByContestCode(String contestCode) {
         Authentication auth = SecurityContextHolder.getContext().getAuthentication();
         UserDetails userDetails = (UserDetails) auth.getPrincipal();
         if(userDetails == null) {
@@ -150,6 +187,32 @@ public class ContestService {
 
     }
 
+    private Contest getContestByCodeOrThrow(String contestCode) {
+        if (contestCode == null || contestCode.isBlank()) {
+            throw new RuntimeException("Contest code is required");
+        }
+
+        Contest contest = contestRepository.findByContestCode(contestCode);
+        if (contest == null) {
+            throw new RuntimeException("Contest not found");
+        }
+
+        return contest;
+    }
+
+    private void validateCanViewContest(Contest contest, User currentUser) {
+        if (!canViewContest(contest, currentUser)) {
+            throw new RuntimeException("Contest is private");
+        }
+    }
+
+    private boolean canViewContest(Contest contest, User currentUser) {
+        return contest.isPublic()
+                || currentUser.getRole() == User.Role.ADMIN
+                || isContestCreator(contest, currentUser)
+                || contestantRepository.existsByContestAndUser(contest, currentUser);
+    }
+
     private User getCurrentUser() {
         String username = SecurityContextHolder.getContext().getAuthentication().getName();
         return userRepository.findByUsername(username)
@@ -157,12 +220,16 @@ public class ContestService {
     }
 
     private void validateContestOwner(Contest contest, User currentUser, String action) {
-        User creator = contest.getCreator();
-        boolean isCreator = creator != null && creator.getId().equals(currentUser.getId());
+        boolean isCreator = isContestCreator(contest, currentUser);
         boolean isAdmin = currentUser.getRole() == User.Role.ADMIN;
         if (!isCreator && !isAdmin) {
             throw new RuntimeException("Only the contest creator can " + action + " this contest");
         }
+    }
+
+    private boolean isContestCreator(Contest contest, User currentUser) {
+        User creator = contest.getCreator();
+        return creator != null && creator.getId().equals(currentUser.getId());
     }
 
     private List<CreateContestRequest.ContestProblemRequest> normalizeProblemRequests(CreateContestRequest request) {

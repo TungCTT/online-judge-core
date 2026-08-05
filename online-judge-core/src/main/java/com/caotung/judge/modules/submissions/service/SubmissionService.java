@@ -4,6 +4,7 @@ import com.caotung.judge.common.enums.ContestStatus;
 import com.caotung.judge.modules.contest.entity.Contest;
 import com.caotung.judge.modules.contest.repository.ContestRepository;
 import com.caotung.judge.modules.contest.repository.ContestantRepository;
+import com.caotung.judge.modules.contest.service.LeaderboardService;
 import com.caotung.judge.modules.problems.entity.Problem;
 import com.caotung.judge.modules.problems.repository.ProblemRepository;
 import com.caotung.judge.modules.submissions.dto.SubmissionRequest;
@@ -13,6 +14,7 @@ import com.caotung.judge.modules.user.entity.User;
 import com.caotung.judge.modules.user.repository.UserRepository;
 import com.caotung.judge.modules.worker.services.JudgeService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
@@ -23,6 +25,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class SubmissionService {
 
     private final SubmissionRepository submissionRepository;
@@ -31,6 +34,7 @@ public class SubmissionService {
     private final ProblemRepository problemRepository;
     private final ContestRepository contestRepository;
     private final ContestantRepository contestantRepository;
+    private final LeaderboardService leaderboardService;
 
     public Submission submitCode(SubmissionRequest request) {
         return submitPractice(request);
@@ -143,6 +147,11 @@ public class SubmissionService {
 
     private Submission saveAndJudge(Submission submission) {
         Submission savedSubmission = submissionRepository.save(submission);
+        try {
+            leaderboardService.applySubmissionUpdate(savedSubmission);
+        } catch (Exception e) {
+            log.warn("Could not update leaderboard for pending submission {}", savedSubmission.getId(), e);
+        }
         judgeService.judge(savedSubmission);
 
         return savedSubmission;

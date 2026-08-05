@@ -1,5 +1,6 @@
 package com.caotung.judge.modules.worker.services;
 
+import com.caotung.judge.modules.contest.service.LeaderboardService;
 import com.caotung.judge.modules.problems.entity.Problem;
 import com.caotung.judge.modules.problems.entity.TestCase;
 import com.caotung.judge.modules.problems.repository.ProblemRepository;
@@ -29,12 +30,14 @@ public class JudgeService {
     private final SubmissionRepository submissionRepository;
     private final ProblemRepository problemRepository;
     private final CodeRunner codeRunner;
+    private final LeaderboardService leaderboardService;
 
     @Async
     @Transactional
     public void judge(Submission submission) {
         submission.setStatus(Submission.SubmissionStatus.JUDGING);
         submissionRepository.save(submission);
+        applyLeaderboardUpdate(submission);
 
         try {
             Problem problem = problemRepository.findById(submission.getProblem().getId())
@@ -59,7 +62,16 @@ public class JudgeService {
         }
 
         submissionRepository.save(submission);
+        applyLeaderboardUpdate(submission);
         log.info("Finished judging submission {} with status {}", submission.getId(), submission.getStatus());
+    }
+
+    private void applyLeaderboardUpdate(Submission submission) {
+        try {
+            leaderboardService.applySubmissionUpdate(submission);
+        } catch (Exception e) {
+            log.warn("Could not update leaderboard for submission {}", submission.getId(), e);
+        }
     }
 
     private void applyRunResult(

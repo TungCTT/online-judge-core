@@ -1,5 +1,6 @@
 package com.caotung.judge.modules.worker.services;
 
+import com.caotung.judge.modules.contest.service.LeaderboardService;
 import com.caotung.judge.modules.problems.entity.Problem;
 import com.caotung.judge.modules.problems.entity.TestCase;
 import com.caotung.judge.modules.problems.repository.ProblemRepository;
@@ -35,6 +36,9 @@ class JudgeServiceTest {
 
     @Mock
     private CodeRunner codeRunner;
+
+    @Mock
+    private LeaderboardService leaderboardService;
 
     @InjectMocks
     private JudgeService judgeService;
